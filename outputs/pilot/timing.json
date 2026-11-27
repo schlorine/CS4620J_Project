@@ -1,0 +1,14 @@
+{
+  "pilot_cpu_seconds": 2.34375,
+  "paired_training_cpu_seconds_by_size": {
+    "24": 0.078125,
+    "96": 0.328125,
+    "384": 1.234375
+  },
+  "preparation_cpu_seconds": 0.1875,
+  "pilot_validation_cpu_seconds": 0.125,
+  "estimated_formal_training_cpu_seconds": 2.3697916666666665,
+  "estimated_formal_evaluation_cpu_seconds": 0.2625,
+  "estimated_formal_core_hours": 0.0007311921296296296,
+  "budget_core_hours": 4
+}

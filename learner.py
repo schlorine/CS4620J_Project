@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 
 from simulator import Job, QueueSimulator, RULES
+from workload import DEFAULT_PEAK_DURATION, DEFAULT_WORKLOAD, generate_sheet
 
 
 WINDOW = 20
@@ -21,15 +22,7 @@ QTable = dict[str, dict[str, float]]
 
 def practice_jobs(rng: random.Random) -> list[Job]:
     """Draw one training sheet. No load labels or future arrivals reach the policy."""
-    peak_start = rng.randint(60, 100)
-    peak_end = peak_start + rng.randint(28, 36)
-    jobs = []
-    for tick in range(250):
-        arrival_probability = 0.48 if peak_start <= tick < peak_end else 0.16
-        if rng.random() < arrival_probability:
-            duration = rng.choice((1, 4))
-            deadline = tick + duration + rng.choice((2, 6, 10))
-            jobs.append(Job(f"J{len(jobs) + 1:03d}", tick, duration, deadline))
+    jobs, _, _ = generate_sheet(rng, DEFAULT_WORKLOAD, DEFAULT_PEAK_DURATION)
     return jobs
 
 
@@ -109,13 +102,16 @@ def update_q(table: QTable, state: str, rule: str, reward: int, next_state: str 
     return {"old_q": old_q, "next_best": next_best, "target": target, "new_q": new_q}
 
 
-def train(training_sheets: list[list[Job]], cuts: dict, include_history: bool, policy_seed: int):
+def train(
+    training_sheets: list[list[Job]], cuts: dict, include_history: bool,
+    policy_seed: int, late_penalty: int = 5,
+):
     rng = random.Random(policy_seed)
     table: QTable = {}
     final_updates = []
     model = "with_history" if include_history else "queue_only"
     for episode, jobs in enumerate(training_sheets, start=1):
-        env = QueueSimulator(jobs)
+        env = QueueSimulator(jobs, late_penalty=late_penalty)
         decision = 0
         while not env.done:
             decision += 1

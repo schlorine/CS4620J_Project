@@ -5,7 +5,7 @@ from bisect import bisect_right
 import csv
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Sequence
 
 
 RULES = ("FIFO", "SPT", "EDF")
@@ -30,6 +30,17 @@ class Job:
         _check_integer("arrival", self.arrival, 0)
         _check_integer("duration", self.duration, 1)
         _check_integer("deadline", self.deadline, 0)
+
+
+def choose_job(waiting: Sequence[Job], rule: str) -> Job:
+    """Select from a nonempty queue already ordered by (arrival, job_id)."""
+    if rule == "FIFO":
+        return waiting[0]
+    if rule == "SPT":
+        return min(waiting, key=lambda job: job.duration)
+    if rule == "EDF":
+        return min(waiting, key=lambda job: job.deadline)
+    raise ValueError(f"unknown dispatch rule {rule!r}")
 
 
 @dataclass(frozen=True)
@@ -106,13 +117,7 @@ class QueueSimulator:
             slack = min(job.deadline - self.now - job.duration for job in self._waiting)
             rule = "EDF" if slack <= threshold else "SPT"
 
-        # Jobs were admitted in (arrival, job_id) order. min keeps that order on ties.
-        if rule == "FIFO":
-            chosen = self._waiting[0]
-        elif rule == "SPT":
-            chosen = min(self._waiting, key=lambda job: job.duration)
-        else:
-            chosen = min(self._waiting, key=lambda job: job.deadline)
+        chosen = choose_job(self._waiting, rule)
         self._waiting.remove(chosen)
         start = self.now
         finish = start + chosen.duration

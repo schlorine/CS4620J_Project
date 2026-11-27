@@ -1,0 +1,100 @@
+{
+  "workload": {
+    "horizon": 250,
+    "peak_start": [
+      60,
+      100
+    ],
+    "low_arrival_rate": 0.16,
+    "high_arrival_rate": 0.48,
+    "durations": [
+      1,
+      4
+    ],
+    "allowances": [
+      2,
+      6,
+      10
+    ]
+  },
+  "peak_durations": {
+    "short": [
+      8,
+      12
+    ],
+    "familiar": [
+      28,
+      36
+    ],
+    "long": [
+      48,
+      64
+    ]
+  },
+  "training_regime": "familiar",
+  "scoring_window": 32,
+  "late_penalty": 5,
+  "history_window": 20,
+  "learning": {
+    "alpha": 0.2,
+    "gamma": 1.0,
+    "epsilon": 0.2
+  },
+  "threshold_candidates": [
+    0,
+    2,
+    4
+  ],
+  "training_candidates": [
+    24,
+    96,
+    384
+  ],
+  "bin_fit_sheets": 24,
+  "relative_tolerance": 0.05,
+  "pilot_training_seeds": [
+    81100,
+    81200,
+    81300
+  ],
+  "formal_training_seeds": [
+    91100,
+    91200,
+    91300,
+    91400,
+    91500
+  ],
+  "policy_seed_offset": 1,
+  "tuning": {
+    "per_regime": 16,
+    "first_seed": {
+      "short": 310000,
+      "familiar": 311000,
+      "long": 312000
+    }
+  },
+  "pilot_validation": {
+    "per_regime": 20,
+    "first_seed": {
+      "short": 410000,
+      "familiar": 411000,
+      "long": 412000
+    }
+  },
+  "reserved_test": {
+    "per_regime": 30,
+    "first_seed": {
+      "short": 510000,
+      "familiar": 511000,
+      "long": 512000
+    }
+  },
+  "cpu_budget_core_hours": 4,
+  "selected_threshold": 2,
+  "selected_episodes": 384,
+  "max_relative_gaps_by_size": {
+    "24": 0.3552123552123552,
+    "96": 0.2857142857142857,
+    "384": 0.2837967401725791
+  }
+}

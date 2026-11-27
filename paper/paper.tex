@@ -1,0 +1,156 @@
+\documentclass[11pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.73in,top=0.72in,bottom=0.77in]{geometry}
+\usepackage{graphicx,booktabs,amsmath}
+\usepackage[hidelinks]{hyperref}
+\setlength{\columnsep}{0.29in}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 2pt}
+\raggedbottom
+\renewcommand{\dbltopfraction}{0.87}
+\renewcommand{\textfraction}{0.08}
+\newcommand{\src}[2]{\href{#1}{#2}}
+\title{\bfseries Does Recent Arrival History Help a Scheduling Policy\\ Adapt to Bursts?}
+\author{[Name A]\qquad [Name B]\qquad [Name C]}
+\date{CS4620J Reinforcement Learning \enspace$\cdot$\enspace Fall 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A single-server scheduler can observe the jobs in its queue, but the same queue may arise near the start or the end of a burst. We test whether adding the arrival rate over the last 20 ticks helps a tabular Q-learning scheduler choose a dispatching rule. Two agents train on the same workloads and differ only in whether their state includes this rate. We freeze five independently trained pairs and evaluate them on 90 new traces with short, familiar, or long bursts. Over the first 32 ticks after onset, adding history increases mean cost by 0.21, 0.03, and 0.05 units, respectively. The estimated gain on long bursts relative to short bursts is $0.16$, with a descriptive 95\% resampling interval of $[-4.44,4.77]$. Shortest processing time gives the lowest mean window cost in every regime. When both agents face the same queue and the rules offer different jobs, they actually dispatch different jobs in 23.0\% of decisions. Under this workload and training budget, recent arrivals sometimes change service order, with no consistent improvement in cost.
+\end{abstract}
+
+\section{Introduction}
+
+Consider a printer that becomes free at tick 5. Three jobs are waiting. They arrived at ticks 0, 1, and 3. In that order, their processing times are 4, 1, and 2 ticks, and their deadlines are ticks 13, 12, and 8. First in, first out (FIFO) starts the four-tick job. Shortest processing time (SPT) starts the one-tick job. Earliest deadline first (EDF) starts the two-tick job. Counting one unit per tick spent waiting and five per late job, the three schedules cost 25, 15, and 16. The choice of rule matters even on a three-job queue. A harder question arises when the server will keep receiving jobs: what information helps it choose the next rule?
+
+A short queue near the start of a sustained burst might soon face more work than the server can clear. The same queue after an isolated spike might drain within a few ticks. A count of recent arrivals could distinguish the two, although it takes time for a moving average to reflect a change. We hypothesized that adding recent arrival history to the agent's state would lower cost during sustained bursts and that the gain would shrink on bursts shorter than the observation window. The hypothesis makes two predictions: a positive gain on long bursts and a larger gain on long bursts than on short ones.
+
+We test these predictions by changing one input to a learned rule selector. We compare the two agents on identical traces, including two burst durations absent from their training episodes. We also inspect which job each agent dispatches. A change in the name of a rule can leave the order of service unchanged, and even a change of job can leave total cost unchanged. Distinguishing these cases lets us interpret a small average gain.
+
+\section{Related work}
+
+Mao et al.\ used deep reinforcement learning to schedule jobs with multiple resource demands in DeepRM~\cite{mao}. Their agent learns how to pack jobs into available capacity. Our server handles one job at a time, so its decision concerns service order. We give both agents the same three dispatching rules to isolate the value of a historical input under a common action space.
+
+Marques et al.\ studied dynamic dispatching-rule selection in job shops and compared different ways to select rules as shop conditions change~\cite{marques}. In our setting, a simple hand-built switcher provides a direct control: even a policy with no learning can change rules when a deadline becomes urgent. Our empirical question is narrower than whether rule selection can work. We measure how much a past-arrival count adds beyond the current queue, and how that increment varies with burst duration.
+
+We use the tabular Q-learning update of Watkins and Dayan~\cite{watkins}. Several physical queues can map to the same binned observation in our model. We train for a fixed budget with a constant learning rate, then assess the resulting policies on held-out traces. Our claim concerns the performance of those frozen policies.
+
+\section{Methods}
+
+\subsection{Workload and available information}
+One non-preemptive, work-conserving server accepts at most one arrival per integer tick from 0 through 249. Each trace has one burst. Its onset $\tau$ is drawn uniformly from the integers 60 through 100. The per-tick Bernoulli arrival probability rises from 0.16 to 0.48 at $\tau$ and returns to 0.16 after the sampled duration. Duration is uniform over 8--12 ticks (short), 28--36 (familiar), or 48--64 (long). A job $j$ reveals its arrival time $a_j$, processing time $p_j$, and absolute deadline $d_j$ upon arrival. Processing times are 1 or 4 ticks with equal probability. The deadline is $a_j+p_j+b_j$, where the allowance $b_j$ is drawn uniformly from $\{2,6,10\}$. These job distributions are the same inside and outside a burst. Expected incoming work rises from $0.16\times2.5=0.40$ to $0.48\times2.5=1.20$ service ticks per tick, while server capacity remains one.
+
+A job that starts at $s_j$ runs to completion at $f_j=s_j+p_j$. Finishing exactly at the deadline counts as on time. The simulator drains the queue after tick 249. Arrival probability, burst onset, duration, and future jobs are hidden from all policies. The evaluator uses the known onset to align its scoring window.
+
+\subsection{Rule selectors and learning}
+FIFO, SPT, and EDF choose the earliest arrival, shortest job, and earliest deadline, respectively. Ties use arrival order and then job ID. A fourth baseline, SWITCH, computes the least slack among waiting jobs, $\min_j(d_j-t-p_j)$, at decision time $t$. It selects EDF when this slack is at most two ticks and SPT otherwise. This control measures how well a simple urgency threshold can balance waiting and deadlines.
+
+The queue-only agent observes the number waiting, minimum slack, and fraction of waiting jobs with processing time one. The history agent sees the same quantities plus the number of arrivals in $(t-20,t]$ divided by 20. Jobs that have already completed still contribute to this count. Each feature is discretized at empirical thirds of FIFO dispatch observations from the first 24 training traces for that seed. We merge tied cut points and discard a cut at the maximum. Both agents use identical cut points for shared features and choose among FIFO, SPT, and EDF.
+
+At each dispatch, we charge one unit for each tick a job spends waiting until the next decision and five units for a late completion. The reward is the negative of their sum. Waiting excludes time in service. The final completion is charged as well. For state $x$, action $u$, reward $r$, and next state $x'$, the update is
+\begin{equation}
+ Q(x,u)\leftarrow Q(x,u)+\alpha\big[r+\gamma V(x')-Q(x,u)\big],
+ \label{eq:q}
+\end{equation}
+where $V(x')=\max_v Q(x',v)$ and is zero at termination. Entries start at zero. We set $\alpha=0.2$, $\gamma=1$, and train with $\epsilon$-greedy exploration at $\epsilon=0.2$. Paired agents share training traces and the sequence of exploration draws. At evaluation, both act greedily with frozen tables. Ties follow FIFO, SPT, EDF order, and a previously unseen state selects FIFO.
+
+\subsection{Training and test protocol}
+Only familiar-duration traces enter the Q-learning updates. Development uses three training seeds, 48 tuning traces (16 per regime), and 60 separate validation traces (20 per regime). Tuning compared SWITCH thresholds of 0, 2, and 4 ticks by mean window cost and selected 2. It also compared budgets of 24, 96, and 384 training traces. For each agent and regime, we scored each budget by its worst seed's mean cost and compared it with the best budget on that combination. No budget came within 5\% of the best on all six combinations. The prespecified fallback selected 384 traces, which had the smallest maximum relative gap (28.38\%). This fixes the training budget without assuming convergence.
+
+With that configuration frozen, we trained five new pairs from scratch, one pair per seed. Each pair shared 384 familiar traces. All ten policies and the four fixed baselines then faced the same 90 new test traces, 30 per regime. This produced $4\times90=360$ baseline runs and $10\times90=900$ learned-policy runs. Short and long durations are unseen by the learning updates, but both appear during development. The test therefore measures transfer to fresh traces and to durations outside training within a known family of workloads.
+
+\subsection{Outcomes and paired uncertainty}
+The primary score covers $W=[\tau,\tau+32)$. Let $q_t$ be the number of jobs waiting during tick $t$ after dispatch, excluding the job in service. With $\mathbf{1}$ denoting an indicator, the cost is
+\begin{equation}
+ C_W=\sum_{t\in W}q_t+
+ 5\sum_j\mathbf{1}\{f_j>d_j,\ f_j\in W\}.
+ \label{eq:cost}
+\end{equation}
+A job that arrived before onset contributes the part of its wait inside $W$. A late job that finishes at the right endpoint contributes no penalty to $W$. The fixed window includes 20--24 ticks of recovery on short bursts and lies entirely within every long burst. Training rewards cover the complete episode, while this outcome isolates the response to onset.
+
+For each seed and trace, the paired gain is $G=C_W^{\rm queue}-C_W^{\rm history}$. Positive values favor history. We average gains over traces within each seed, then weight seeds equally. The planned duration contrast is $G_{\rm long}-G_{\rm short}$. To describe uncertainty, we draw 5,000 bootstrap samples (seed 2756). Each draw resamples the five trained pairs and the 30 traces per regime with replacement. The seed draw is shared across regimes and trace draws are independent across regimes. Both agents retain the same seed and trace within every pair. We report the 2.5th and 97.5th percentiles. With five training seeds the intervals provide a rough measure of precision.
+
+Secondary outcomes use the entire trace. We divide total waiting time and the number of late jobs, respectively, by the pooled job count. Throughput counts completions strictly before tick 250 per 250 ticks, averaged over runs. Measuring deadlines after the queue drains captures penalties a policy could otherwise postpone beyond $W$. Throughput retains the fixed horizon so that clearing a backlog after arrivals stop does not inflate it.
+
+\section{Results}
+
+\begin{table}[t]
+\centering\small
+\caption{Mean cost in the first 32 ticks after burst onset. Lower values are better. Each column uses 30 distinct traces. The two learned rows also average over five training seeds.}
+\label{tab:cost}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Policy & Short & Familiar & Long\\\midrule
+FIFO & 24.60 & 94.23 & 76.33\\
+SPT & \textbf{19.73} & \textbf{69.30} & \textbf{53.90}\\
+EDF & 23.23 & 86.57 & 66.30\\
+SWITCH & 22.37 & 86.03 & 64.57\\
+Queue-only Q & 20.74 & 73.23 & 57.58\\
+History Q & 20.95 & 73.26 & 57.63\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Whole-trace outcomes. Wait is the mean number of ticks per job. Late is the percentage of jobs that miss their deadline, including jobs completed after arrivals stop. Throughput is completions per tick before tick 250.}
+\label{tab:secondary}
+\begin{tabular}{@{}l rrr@{\hspace{1.4em}}rrr@{\hspace{1.4em}}rrr@{}}
+\toprule
+& \multicolumn{3}{c}{Short burst} & \multicolumn{3}{c}{Familiar burst} & \multicolumn{3}{c}{Long burst}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Policy & Wait & Late (\%) & Throughput & Wait & Late (\%) & Throughput & Wait & Late (\%) & Throughput\\\midrule
+FIFO & 1.15 & 7.09 & 0.1676 & 3.73 & 23.62 & 0.1985 & 4.76 & 30.77 & 0.2320\\
+SPT & 0.95 & 5.22 & 0.1681 & 2.77 & 16.50 & 0.1987 & 3.25 & 19.43 & 0.2321\\
+EDF & 1.08 & 4.91 & 0.1679 & 3.53 & 20.96 & 0.1985 & 4.44 & 28.38 & 0.2320\\
+SWITCH & 1.04 & 4.98 & 0.1679 & 3.50 & 21.22 & 0.1985 & 4.38 & 28.26 & 0.2320\\
+Queue-only Q & 0.99 & 5.12 & 0.1681 & 2.93 & 17.47 & 0.1986 & 3.51 & 21.34 & 0.2321\\
+History Q & 1.00 & 5.28 & 0.1680 & 2.91 & 17.35 & 0.1986 & 3.50 & 21.29 & 0.2321\\\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Costs on held-out traces}
+SPT has the lowest mean window cost in all three regimes (Table~\ref{tab:cost}). Both agents score between SPT and each of the other three fixed baselines. On long bursts, SPT accumulates a mean of 45.40 waiting ticks and 1.70 late completions in the window, giving $45.40+5(1.70)=53.90$. The queue-only agent accumulates 48.08 waiting ticks and 1.90 late completions, giving 57.58. In this comparison both components favor SPT. The familiar and long columns use separate draws of arrivals and both use a 32-tick window. Their raw cost difference does not estimate the effect of extending an otherwise identical burst.
+
+\begin{figure}[tb]
+\centering\includegraphics[width=\linewidth]{../outputs/analysis/paired_effect.png}
+\caption{History gain by burst duration. Each dot is one training seed's mean over 30 matched traces. The horizontal marker is the five-seed mean. Positive values favor the history agent.}
+\label{fig:gain}
+\end{figure}
+
+The average history gain is $-0.21$ on short bursts (95\% interval $[-1.49,1.13]$), $-0.03$ on familiar bursts ($[-8.77,9.22]$), and $-0.05$ on long bursts ($[-5.65,5.21]$). The long-minus-short gain is $+0.16$ ($[-4.44,4.77]$). Three training seeds favor history and two favor the queue-only agent in each regime (Figure~\ref{fig:gain}). On long bursts the seed means span $-9.73$ to $+7.80$. These observations leave room for a practically meaningful difference in either direction. They support neither a consistent saving on long bursts nor a resolved advantage of history on long bursts over short ones.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.76\textwidth]{../outputs/analysis/case_trace.png}
+\caption{A short burst on test trace 510016, training seed 91100. The shaded interval marks the true burst $[88,100)$ and the dashed vertical line ends the scoring window at tick 120. The agents choose different jobs at tick 97. Their per-tick cost curves coincide.}
+\label{fig:case}
+\end{figure*}
+
+The choice of endpoint matters (Table~\ref{tab:secondary}). On short bursts EDF misses 4.91\% of deadlines, compared with 5.22\% for SPT, although SPT has shorter mean waiting time. On long bursts the history agent has slightly lower whole-trace waiting and late-job rates than the queue-only agent, even though its window cost is slightly higher. Throughput is nearly identical across policies within each regime. All policies serve whenever work is available, and only completions near the fixed horizon can change this count for a given sequence of busy periods.
+
+\subsection{When do different rules change service?}
+Across the 450 seed--trace pairs, the two policies tie on window cost 273 times. We replayed both dispatch sequences and located 4,353 dispatches at which time and the entire waiting queue agreed. At 1,452 of these, at least two rules would choose different jobs. The policies actually chose different jobs 334 times (23.0\% of the 1,452). This denominator restricts the comparison to moments when a different job was possible from the same queue. Once trajectories diverge, other dispatches can also affect cost.
+
+Figure~\ref{fig:case} follows the lowest-numbered short trace on which the first training seed gives a different job from the same queue in the window. The selection rule uses no outcome information. At tick 97 the queue-only agent uses EDF to start J014, and the history agent uses FIFO to start J013. The three candidates each take one tick and have deadlines of 106, 103, and 104 for J013, J014, and J015, respectively. All three finish on time under both orders. Changing their order redistributes individual waiting but leaves the number waiting each tick unchanged. Both policies accumulate 11 waiting ticks and zero late penalties in the window.
+
+The true arrival probability drops from 0.48 to 0.16 at tick 100. The empirical rate at that tick is still 0.35. An observer who sees only the recent rate can therefore see an elevated signal during recovery. The observed service-order difference occurs three ticks \emph{before} the burst ends. This trace demonstrates lag and a cost-neutral change of job. It cannot attribute the change at tick 97, or a cost penalty, to post-burst lag.
+
+\section{Discussion and conclusion}
+
+Current queue length, urgency, and job mix already reflect work left by previous arrivals. Where dispatching rules rank jobs identically, the recent arrival count cannot change which job starts. Even when the rules offered different jobs, the agents agreed on the job in 77.0\% of comparable decisions. A further restriction comes from the objective: reordering equal-length jobs with ample slack can change who waits without changing either total waiting or deadline penalties. Figure~\ref{fig:case} gives one such example. The frequency of this particular explanation among tied traces remains unknown.
+
+Adding a binned variable increases the number of possible states and can leave fewer visits per state. Limited training, redundancy with queue features, and the choice of history window could all affect the gain. Their contributions remain unresolved. Each trace also contains only one burst, with the same distributions of job size and deadline allowance throughout. These trials test transfer across burst durations. They leave open whether a policy can identify the hidden regime or respond to repeated bursts or a shift in job mix.
+
+A follow-up could cross short and long arrival-history windows with two training budgets, using new development seeds to select parameters. Recording visits to each state and the frequency of the unseen-state FIFO fallback would help distinguish sparse training from an uninformative signal. Reserving fresh traces with repeated bursts and new training seeds for the final comparison would test a broader form of adaptation. Among the six policies tested, SPT consistently had the lowest mean post-onset cost, and the frozen learners showed no reliable cost benefit from a 20-tick arrival history.
+
+\subsection*{Reproducibility and contributions}
+The \src{https://github.com/schlorine/CS4620J_Project/tree/d743fad1c65cb0ba3aec3f966496daf0d5d25141}{archived experiment code and outputs} include the frozen configuration, ten Q tables, per-run results, plotting scripts, and seed lists. The repository README gives commands to regenerate both figures from the formal evaluation. All workload traces are synthetic. The recorded formal training and evaluation took 5.13 CPU seconds combined, within the proposed four core-hours. OpenAI Codex assisted with implementation, analysis, and manuscript drafting. Individual contributions (to be completed by the team): [Name A], [Name B], [Name C].
+
+\begin{thebibliography}{9}
+\small\raggedright
+\bibitem{mao} H. Mao, M. Alizadeh, I. Menache, and S. Kandula. Resource management with deep reinforcement learning. In \emph{Proc.\ 15th ACM Workshop on Hot Topics in Networks}, pp.~50--56, 2016. \href{https://doi.org/10.1145/3005745.3005750}{doi:10.1145/3005745.3005750}.
+
+\bibitem{marques} N. Marques, G. Figueira, and L. Guimar\~aes. Dynamic dispatching rule selection for the job shop scheduling problem. \emph{Computers \& Industrial Engineering}, 210:111471, 2025. \href{https://doi.org/10.1016/j.cie.2025.111471}{doi:10.1016/j.cie.2025.111471}.
+
+\bibitem{watkins} C. J. C. H. Watkins and P. Dayan. Q-learning. \emph{Machine Learning}, 8:279--292, 1992. \href{https://doi.org/10.1007/BF00992698}{doi:10.1007/BF00992698}.
+\end{thebibliography}
+\end{document}

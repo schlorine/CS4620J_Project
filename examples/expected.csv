@@ -1,0 +1,10 @@
+rule,job_id,start,finish,wait,late
+FIFO,J1,5,9,5,0
+FIFO,J2,9,10,8,0
+FIFO,J3,10,12,7,1
+SPT,J2,5,6,4,0
+SPT,J3,6,8,3,0
+SPT,J1,8,12,8,0
+EDF,J3,5,7,2,0
+EDF,J2,7,8,6,0
+EDF,J1,8,12,8,0

@@ -1,0 +1,19 @@
+{
+  "source_protocol": "outputs/pilot/frozen_config.json",
+  "canonical_protocol_sha256": "47adb4a3aedf1245a00c7a83d8305ca9c632b96a6b90ba5c32091e55a95c6aec",
+  "training_sheets_per_model": 384,
+  "formal_training_seeds": [
+    91100,
+    91200,
+    91300,
+    91400,
+    91500
+  ],
+  "switch_threshold": 2,
+  "models": 10,
+  "distinct_test_sheets": 90,
+  "baseline_runs": 360,
+  "learned_runs": 900,
+  "training_cpu_seconds": 4.296875,
+  "evaluation_cpu_seconds": 0.828125
+}

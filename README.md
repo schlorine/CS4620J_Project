@@ -1,8 +1,8 @@
 # 近期到达率能否改善单服务器调度？
 
-CS4620J 强化学习课程项目。以一台打印机为例，当短文件与即将到期的文件同时排队时，每次打印结束都需要决定下一份处理哪项任务。本项目比较两种调度器：队列版根据当前队列选择规则，历史版在相同信息之外，还能观察近期任务到达率。本目录包含路线图前四个阶段的代码与示例，可独立复制运行。
+CS4620J 强化学习课程项目。以一台打印机为例，当短文件与即将到期的文件同时排队时，每次打印结束都需要决定下一份处理哪项任务。本项目比较两种调度器：队列版根据当前队列选择规则，历史版在相同信息之外，还能观察近期任务到达率。本目录包含路线图前六个阶段，可独立复制运行。在 90 张正式留出任务单上，历史信号未表现出稳定收益；最短处理时间优先（SPT）在三种高峰下的平均窗口代价均最低。[正式结果](outputs/formal/summary.csv) · [种子间的差异](outputs/analysis/paired_effect.png)
 
-**运行环境。** 项目仅依赖 Python 3.10 或更高版本的标准库。在本文件所在目录打开终端，先确认 Python 版本，再运行模拟器，查看四种方法的逐项派工记录。Windows 用户若通过 `py` 启动 Python，可将下文命令中的 `python` 替换为 `py -3`。
+**运行环境。** 训练、测试、诊断及数值分析仅使用 Python 3.10 或更高版本的标准库。重画第六阶段的图片另需 Matplotlib，仓库已附生成好的图片。在本文件所在目录打开终端，先确认 Python 版本，再运行模拟器，查看四种方法的逐项派工记录。Windows 用户若通过 `py` 启动 Python，可将下文命令中的 `python` 替换为 `py -3`。
 
 ```sh
 python --version
@@ -151,6 +151,97 @@ python pilot.py --config config.json --output my_run/pilot
 | [outputs/pilot/window_audit.csv](outputs/pilot/window_audit.csv) | 示例验证单的 32 行逐拍账本，记录等待、迟交任务编号和代价。 |
 | [outputs/pilot/timing.json](outputs/pilot/timing.json) | 实测 CPU 用时、各训练量开销及正式实验预算估算。 |
 | [README.md](README.md) | 四个阶段的技术说明、复现命令、验证结果及阶段文件索引。 |
+
+## 第 5 步 · 在预留任务单上正式评估
+
+正式训练读取第四阶段已冻结的配置。两个学习器在五个独立训练种子下各从头训练，每次 384 张熟悉高峰练习单，前 24 张用于确定分档。相同种子的两个版本共用训练任务与探索抽签，训练结束后保存 10 张 Q 表。固定策略和冻结的学习器随后面对同一组 90 张全新测试单，短、熟悉、长高峰各 30 张。四个基线各回放 90 次，两个学习器各回放 5 × 90 次，共 1,260 行记录。测试期间 Q 表只读。正式归档的训练和评估共耗约 5.13 CPU 秒。
+
+| 方法 | 短高峰（8–12 拍） | 熟悉高峰（28–36 拍） | 长高峰（48–64 拍） |
+| --- | ---: | ---: | ---: |
+| FIFO | 24.60 | 94.23 | 76.33 |
+| SPT | **19.73** | **69.30** | **53.90** |
+| EDF | 23.23 | 86.57 | 66.30 |
+| SWITCH（2 拍） | 22.37 | 86.03 | 64.57 |
+| 队列版 Q-learning | 20.74 | 73.23 | 57.58 |
+| 历史版 Q-learning | 20.95 | 73.26 | 57.63 |
+
+数值为高峰开始后 32 拍的平均代价，越低越好。学习器先在各自种子下对同一档 30 张单打分，再等权汇总五个种子。不同高峰使用不同任务单，方法优劣应在同一档内比较。逐单表还给出窗口等待、逾期罚分、全程平均等待、逾期率和每拍吞吐量。例如长高峰下，两版全程逾期率分别为 21.34% 和 21.29%；窗口内几乎相同的总分可能包含不同的等待与逾期代价。
+
+在仓库根目录执行以下命令，可重新生成模型与成绩，输出到独立目录。
+
+```sh
+python formal.py --output my_run/formal
+```
+
+**第 5 阶段产出文件**
+
+| 文件 | 用途 |
+| --- | --- |
+| [formal.py](formal.py) | 按冻结配置训练、保存模型并测试六种方法。 |
+| [outputs/formal/results.csv](outputs/formal/results.csv) | 1,260 次回放的逐单原始计数和四项评价指标，保留任务单与训练种子编号。 |
+| [outputs/formal/summary.csv](outputs/formal/summary.csv) | 六种方法、三档高峰的 18 行汇总成绩。 |
+| [outputs/formal/manifest.json](outputs/formal/manifest.json) | 正式配置摘要、配置校验值、训练量、运行数与 CPU 实测耗时。 |
+| [README.md](README.md) | 正式实验口径、结果和复现入口。 |
+
+下表列出该阶段的全部十份模型文件。每份保存对应种子和方法的分档边界、特征顺序、训练设置及冻结的 Q 值。
+
+| 训练种子 | 只看当前队列 | 额外观察近期到达率 |
+| ---: | --- | --- |
+| 91100 | [queue_only_91100.json](outputs/formal/models/queue_only_91100.json) | [with_history_91100.json](outputs/formal/models/with_history_91100.json) |
+| 91200 | [queue_only_91200.json](outputs/formal/models/queue_only_91200.json) | [with_history_91200.json](outputs/formal/models/with_history_91200.json) |
+| 91300 | [queue_only_91300.json](outputs/formal/models/queue_only_91300.json) | [with_history_91300.json](outputs/formal/models/with_history_91300.json) |
+| 91400 | [queue_only_91400.json](outputs/formal/models/queue_only_91400.json) | [with_history_91400.json](outputs/formal/models/with_history_91400.json) |
+| 91500 | [queue_only_91500.json](outputs/formal/models/queue_only_91500.json) | [with_history_91500.json](outputs/formal/models/with_history_91500.json) |
+
+## 第 6 步 · 分析配对差异与调度行为
+
+**历史特征何时有用？** 在同一测试单、同一训练种子内计算“队列版代价 − 历史版代价”。正值表示历史版节省了代价。每档有 150 个配对观测，但共用 5 个训练种子和 30 张单。图中每个点代表一个训练种子在该档 30 张单上的均值，横线为五个种子的平均。
+
+![三种高峰下的配对代价差和五个训练种子的波动](outputs/analysis/paired_effect.png)
+
+| 配对收益 | 平均值 | 探索性 95% 重采样区间 |
+| --- | ---: | ---: |
+| 短高峰 | −0.21 | [−1.49, 1.13] |
+| 熟悉高峰 | −0.03 | [−8.77, 9.22] |
+| 长高峰 | −0.05 | [−5.65, 5.21] |
+| 长高峰收益减短高峰收益 | +0.16 | [−4.44, 4.77] |
+
+用 5,000 次交叉重采样估计波动。每次抽取训练种子和各档的任务单，保留两个方法的完整配对；跨档沿用同一组种子，每档单独抽取任务单。以重采样均值的第 2.5 和 97.5 百分位给出区间。只有五个训练种子，应把区间视为粗略的精度参考。三档均有三个种子收益为正、两个为负。长高峰中每个种子的均值从 −9.73 到 +7.80，因此接近零的总体均值不能用来主张两种方法等效，也不足以支持“持续高峰下历史更有用”的假设。
+
+**派工为何可能不同分却相同？** 回放全部 450 对学习器测试，评分窗内共有 4,353 个时刻两版同时派工且面对完全相同的待选任务。其中 1,452 次至少两条规则确实能选出不同任务，只有 334 次（23.0%）两版实际派出了不同任务。这里的分母限定在同一时刻、同一队伍且存在不同可选任务的决策；分叉后的队伍无法按此口径直接比较。
+
+![一个短高峰前后，两版的到达信号、规则选择和每拍代价](outputs/analysis/case_trace.png)
+
+图中浅绿色区间为真实高峰，竖虚线为 32 拍评分窗口的结束时刻。案例按固定顺序选择：取首个训练种子 91100，在短高峰测试单中选择编号最小、评分窗内两版曾面对相同队伍却派出不同任务的一张（510016），筛选过程不使用收益符号。第 97 拍，队列版用 EDF 派 J014，历史版用 FIFO 派 J013。这三项候选任务均只需 1 拍，截止时刻也足够宽裕，交换顺序后仍全部按时；两版窗口内各累计 11 拍等待，逾期罚分均为零，两条代价曲线完全重合。第 100 拍真实到达概率已从 0.48 降至 0.16，过去 20 拍的到达率仍为 0.35。这个例子展示了观测滞后以及不同动作如何得到相同结果；它没有单独证明滞后造成额外损失。
+
+**成品范围。** 这套实验和代码已可作为课程研究成果。它回答的是单服务器、这组工时和截止时间分布、这三种高峰时长下，加入近期到达率有没有稳定收益。样本支持报告“未观察到稳定改善”，无法据此宣称普遍无效或可直接上线。完成课程提交还需撰写 4–8 页英文论文、准备 15 分钟含问答的团队展示，并在论文中注明相关工作、工具和各成员贡献。实现、分析和文档使用了 OpenAI Codex 辅助；任务单由仓库内的模拟器配套生成器产生。
+
+若要更精确地估计收益，可先在新的开发实验中增加独立训练种子，并用新任务单检验效果；若要检验更强的泛化，可预留训练和调参均未接触过的负载形态。继续优化算法时，应使用开发数据，并为改进后的方法另留最终测试集。
+
+以下命令使用第五阶段重跑的模型与成绩。直接查看仓库内的图片无需安装制图依赖。
+
+```sh
+python diagnostics.py --formal my_run/formal --output my_run/analysis
+python uncertainty.py --results my_run/formal/results.csv --output my_run/analysis/uncertainty.csv
+python -m pip install -r requirements-figures.txt
+python figures.py --formal-dir my_run/formal --analysis-dir my_run/analysis
+```
+
+**第 6 阶段产出文件**
+
+| 文件 | 用途 |
+| --- | --- |
+| [diagnostics.py](diagnostics.py) | 用冻结模型复核逐单成绩，比较相同队伍上的实际派工，生成示例账本。 |
+| [uncertainty.py](uncertainty.py) | 对配对结果按训练种子和任务单进行交叉重采样，估计三档收益和长短高峰差异的波动。 |
+| [figures.py](figures.py) | 从正式成绩和案例账本生成两张图及逐种子配对表。 |
+| [requirements-figures.txt](requirements-figures.txt) | 可选制图依赖，本次出图使用 Matplotlib 3.11.1。 |
+| [outputs/analysis/paired_seed.csv](outputs/analysis/paired_seed.csv) | 15 个“训练种子 × 高峰类型”的配对均值，为图一的数据。 |
+| [outputs/analysis/paired_effect.png](outputs/analysis/paired_effect.png) | 三种高峰下历史信息的收益与训练种子间差异。 |
+| [outputs/analysis/uncertainty.csv](outputs/analysis/uncertainty.csv) | 三种高峰及长短高峰收益差的均值、重采样区间和随机种子。 |
+| [outputs/analysis/decision_diagnostics.csv](outputs/analysis/decision_diagnostics.csv) | 全部 450 个模型对与测试单组合中的可比决策数、有效选择数和实际分歧数。 |
+| [outputs/analysis/case_trace.csv](outputs/analysis/case_trace.csv) | 案例单两种策略的逐拍历史信号、派工、等待、罚分及代价。 |
+| [outputs/analysis/case_trace.png](outputs/analysis/case_trace.png) | 同一测试单上高峰起止、近期到达率、两版派工规则和逐拍代价的对照图。 |
+| [README.md](README.md) | 分析方法、两图解读、成品边界与复现顺序。 |
 
 ## 自动检查
 
